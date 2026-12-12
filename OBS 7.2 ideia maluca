@@ -1,0 +1,78 @@
+meca-genial-core/
+└── audio-espacial-7-2/
+    ├── README.md                  # Documentação geral da arquitetura (PT / EN / JP)
+    ├── linux/
+    │   └── roteador_7_2_pipewire.py   # Script PipeWire/PulseAudio para Ubuntu
+    └── windows/
+        └── roteador_7_2_windows.py    # Orquestrador VB-Cable / Voicemeeter + OBS WebSocket
+
+
+
+        ============================================================================================
+
+        import time
+import subprocess
+import obsws_python as obs
+
+# Configurações de conexão com o OBS Studio (Ferramentas > Configurações do WebSocket)
+OBS_HOST = "localhost"
+OBS_PORT = 4455
+OBS_PASSWORD = "sua_senha_websocket"
+
+def configurar_matriz_7_2_windows():
+    print("🔧 Conectando ao OBS Studio no Windows via WebSocket...")
+    
+    try:
+        cl = obs.ReqClient(host=OBS_HOST, port=OBS_PORT, password=OBS_PASSWORD, timeout=5)
+    except Exception as e:
+        print(f"❌ Erro ao conectar no OBS. Verifique se o OBS está aberto e o WebSocket ativado: {e}")
+        return
+
+    # Definição das fontes da bancada e laboratório (nomes exatos das fontes no OBS)
+    # sync_offset_ns: atraso em nanossegundos (1 ms = 1.000.000 ns)
+    fontes_espaciais = [
+        {
+            "nome_fonte": "Mic_Headset_H920",      # Canal Central (FC) - Voz limpa
+            "delay_ms": 45,                        # Sincroniza com o atraso do celular via Wi-Fi
+            "volume_db": 0.0
+        },
+        {
+            "nome_fonte": "Audio_PC_Sistema",      # Frontais (FL / FR) - Som limpo do sistema
+            "delay_ms": 45,
+            "volume_db": -3.0
+        },
+        {
+            "nome_fonte": "Mic_Webcam_Logitech",   # Laterais / Ambiência Bancada (SL / SR)
+            "delay_ms": 40,
+            "volume_db": -6.0
+        },
+        {
+            "nome_fonte": "Mic_Teto_Camera360",    # Traseiros / Teto (RL / RR) - Detalhes do ambiente
+            "delay_ms": 35,
+            "volume_db": -4.0
+        },
+        {
+            "nome_fonte": "Mic_Celular_VBAN",      # Referência de tempo (chega via Wi-Fi)
+            "delay_ms": 0,
+            "volume_db": -5.0
+        }
+    ]
+
+    for fonte in fontes_espaciais:
+        nome = fonte["nome_fonte"]
+        offset_ns = fonte["delay_ms"] * 1_000_000
+        
+        try:
+            # Aplica o atraso exato de sincronia no mixer do OBS
+            cl.set_input_audio_sync_offset(name=nome, offset=offset_ns)
+            # Ajusta o ganho inicial de referência
+            cl.set_input_volume(name=nome, vol_db=fonte["volume_db"])
+            print(f"✅ Fonte '{nome}' sincronizada ({fonte['delay_ms']} ms) e calibrada ({fonte['volume_db']} dB).")
+        except Exception as err:
+            print(f"⚠️ Fonte '{nome}' não encontrada na cena atual do OBS: {err}")
+
+    print("\n🚀 Matriz 7.2 calibrada no OBS Studio (Windows)!")
+    print("💡 Lembrete: Em Configurações > Áudio no OBS, mantenha Canais em '7.1' e o Monitoramento no cabo virtual.")
+
+if __name__ == "__main__":
+    configurar_matriz_7_2_windows()
