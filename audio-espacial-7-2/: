@@ -1,0 +1,483 @@
+meca-genial-core/
+└── audio-espacial-7-2/
+    ├── README.md
+    ├── config_estudio.jsonc
+    ├── linux/
+    │   └── roteador_7_2_pipewire.py
+    └── windows/
+        └── roteador_7_2_windows.py
+
+
+=================================================
+
+
+
+import json
+import os
+import re
+import subprocess
+
+def carregar_config_jsonc(caminho="../config_estudio.jsonc"):
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    caminho_completo = os.path.join(base_dir, caminho)
+    with open(caminho_completo, "r", encoding="utf-8") as f:
+        conteudo = f.read()
+    sem_comentarios = re.sub(r"^\s*//.*$", "", conteudo, flags=re.MULTILINE)
+    return json.loads(sem_comentarios)
+
+def run_cmd(cmd):
+    subprocess.run(cmd, shell=True, check=False)
+
+def criar_mesa_espacial_7_2():
+    config = carregar_config_jsonc()
+    nome_sink = config["sistema"]["nome_sink_linux"]
+
+    print(f"🔧 Iniciando construção do Barramento Espacial 7.2 ({nome_sink})...")
+
+    # Limpa instâncias anteriores
+    run_cmd("pactl unload-module module-null-sink")
+    run_cmd("pactl unload-module module-loopback")
+
+    # Cria barramento virtual de 9 canais (7 satélites + 2 subwoofers)
+    sink_cmd = (
+        f"pactl load-module module-null-sink "
+        f"sink_name={nome_sink} "
+        f"sink_properties=device.description='Mesa_Espacial_7_2_OBS' "
+        f"channels=9 "
+        f"channel_map=front-left,front-right,front-center,lfe,rear-left,rear-right,side-left,side-right,aux0"
+    )
+    run_cmd(sink_cmd)
+
+    # Roteia cada dispositivo configurado no JSONC
+    for canal in config["canais_espaciais"]:
+        loop_cmd = (
+            f"pactl load-module module-loopback "
+            f"source={canal['id_dispositivo_linux']} "
+            f"sink={nome_sink}.monitor "
+            f"channel_map={canal['canal_destino']} "
+            f"latency_msec={canal['latencia_ms']}"
+        )
+        run_cmd(loop_cmd)
+        print(f"🎙️ Roteado: {canal['papel']} -> [{canal['canal_destino']}] (Delay: {canal['latencia_ms']}ms)")
+
+    print("\n🚀 Pronto! No OBS Studio, selecione 'Monitor of Mesa_Espacial_7_2_OBS'.")
+
+if __name__ == "__main__":
+    criar_mesa_espacial_7_2() 
+
+
+==================================================================================================
+
+
+
+
+import json
+import os
+import re
+import obsws_python as obs
+
+def carregar_config_jsonc(caminho="../config_estudio.jsonc"):
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    caminho_completo = os.path.join(base_dir, caminho)
+    with open(caminho_completo, "r", encoding="utf-8") as f:
+        conteudo = f.read()
+    sem_comentarios = re.sub(r"^\s*//.*$", "", conteudo, flags=re.MULTILINE)
+    return json.loads(sem_comentarios)
+
+def configurar_matriz_7_2_windows():
+    config = carregar_config_jsonc()
+    sis = config["sistema"]
+
+    print("🔧 Conectando ao OBS Studio no Windows via WebSocket...")
+    try:
+        cl = obs.ReqClient(
+            host=sis["obs_host"],
+            port=sis["obs_porta"],
+            password=sis["obs_senha"],
+            timeout=5
+        )
+    except Exception as e:
+        print(f"❌ Erro ao conectar no OBS. Verifique se o WebSocket está ativado: {e}")
+        return
+
+    for canal in config["canais_espaciais"]:
+        nome = canal["nome_fonte_obs"]
+        offset_ns = canal["latencia_ms"] * 1_000_000
+        try:
+            cl.set_input_audio_sync_offset(name=nome, offset=offset_ns)
+            cl.set_input_volume(name=nome, vol_db=canal["volume_db"])
+            print(f"✅ Fonte '{nome}' ({canal['papel']}) sincronizada em {canal['latencia_ms']} ms.")
+        except Exception as err:
+            print(f"⚠️ Fonte '{nome}' não encontrada na cena atual do OBS: {err}")
+
+    print("\n🚀 Matriz 7.2 calibrada no OBS Studio (Windows)!")
+
+if __name__ == "__main__":
+    configurar_matriz_7_2_windows()
+
+
+
+
+==========================================================================================================
+
+
+
+================================================================================
+
+PROJETO MECA GENIAL - MANUAL TECNICO E GUIA DE REPLICACAO
+
+MODULO: ESTUDIO ESPACIAL 7.2 + VISAO 360 GRAUS COM CLEAN PLATE
+
+ARQUIVO: manual_estudio_espacial_7_2.txt
+
+LICENCA: Apache 2.0 (Codigo Aberto e Replicavel)
+
+================================================================================
+
+
+
+--------------------------------------------------------------------------------
+
+1. O QUE E ESTE PROJETO?
+
+--------------------------------------------------------------------------------
+
+Este projeto e uma arquitetura aberta de captura audiovisual imersiva criada na
+
+bancada para transformar um ambiente comum (como uma oficina, porao ou quarto de
+
+3 x 5 metros) em um estudio completo com:
+
+
+
+  [A] AUDIO ESPACIAL 7.2 (9 CANAIS):
+
+      Unifica varios microfones comuns (headset, webcams USB, celular via Wi-Fi
+
+      e camera 360 de teto) em uma unica entrada espacial dentro do OBS Studio.
+
+      Capta desde a voz limpa na bancada ate micro-ruidos do ambiente (como o
+
+      estalo de um componente eletronico ou movimento no fundo da sala).
+
+
+
+  [B] VISAO 360 GRAUS SEM PONTOS CEGOS (TECNICA CLEAN PLATE):
+
+      Permite instalar uma camera 360 graus acima de uma TV ou monitor grande
+
+      (mesmo em vaos apertados de 10 a 15 cm ate o teto) e "apagar" a TV na
+
+      transmissao ao vivo, mostrando o ambiente inteiro por tras dela.
+
+
+
+--------------------------------------------------------------------------------
+
+2. ARQUITETURA DO AUDIO ESPACIAL 7.2 (COMO FUNCIONA)
+
+--------------------------------------------------------------------------------
+
+Cada equipamento envia audio em uma velocidade diferente:
+
+  - Headset USB / Webcam: chega quase instantaneamente.
+
+  - Celular via Wi-Fi (VBAN): chega alguns milissegundos depois.
+
+
+
+Se misturados sem ajuste, geram eco metalico (comb filtering). O script Python
+
+cria uma mesa de som virtual antes do OBS Studio para resolver dois pontos:
+
+
+
+  1. SINCRONIZACAO POR ATRASO (DELAY):
+
+     Segura os microfones mais rapidos por alguns milissegundos para que todos
+
+     cheguem no mesmo instante exato da fonte sem fio mais lenta.
+
+
+
+  2. POSICIONAMENTO ESPACIAL (9 CANAIS):
+
+     Direciona cada microfone para uma coordenada fixa da sala:
+
+
+
+     - Canal Central (FC) .........: Headset principal (ex: Dell Alienware H920)
+
+                                     Funcao: Voz principal limpa no centro.
+
+
+
+     - Frontais (FL / FR) .........: Audio interno do PC + Webcam frontal
+
+                                     Funcao: Som do sistema e musicas em estereo.
+
+
+
+     - Laterais (SL / SR) .........: Webcams da bancada (ex: Logitech)
+
+                                     Funcao: Movimento lateral na bancada.
+
+
+
+     - Traseiros (RL / RR) ........: Camera 360 ou Microfone espacial de teto
+
+                                     Funcao: Profundidade da sala e agudos finos.
+
+
+
+     - Subwoofers (LFE1 / LFE2) ...: Graves filtrados do PC e do ambiente
+
+                                     Funcao: Peso acustico e impacto mecanico.
+
+
+
+     - No Movel (AUX0) ............: Smartphone via rede Wi-Fi (VBAN)
+
+                                     Funcao: Microfone portatil sem fio.
+
+
+
+--------------------------------------------------------------------------------
+
+3. ARQUITETURA VISUAL: CAMERA 360 NO TETO + CLEAN PLATE
+
+--------------------------------------------------------------------------------
+
+[3.1] MONTAGEM MECANICA EM VAOS REDUZIDOS (15 CM)
+
+  - Vao total entre teto e topo da TV .: 15 cm
+
+  - Folga termica acima da TV ..........: 5 cm (para o ar quente subir)
+
+  - Espaco livre para a camera .........: 10 cm
+
+  - Solucao de montagem ................: Instalar a camera 360 DEITADA (na
+
+                                          horizontal) em um suporte em "L" na
+
+                                          viga da laje ou barra metalica.
+
+                                          Deitada, ela ocupa menos de 5 cm de
+
+                                          altura. Depois, gira-se a imagem em
+
+                                          90 graus dentro do OBS Studio.
+
+
+
+[3.2] COMO "APAGAR" A TV NA TRANSMISSAO (CLEAN PLATE)
+
+  - Passo 1: Fixe a camera 360 no ponto definitivo da viga do teto.
+
+  - Passo 2: Antes de colocar a TV na frente (ou com ela fora do angulo),
+
+             tire uma foto panoramica 360 do ambiente vazio com a iluminacao
+
+             padrao das suas gravacoes.
+
+  - Passo 3: No OBS Studio, coloque o video ao vivo da camera 360 na camada
+
+             de baixo.
+
+  - Passo 4: Na camada de cima, coloque a foto estatica recortada exatamente no
+
+             formato da silhueta da TV. Como camera e parede sao fixas, a TV
+
+             desaparece visualmente da transmissao.
+
+
+
+--------------------------------------------------------------------------------
+
+4. INFRAESTRUTURA FISICA E BLINDAGEM CONTRA INTERFERENCIA
+
+--------------------------------------------------------------------------------
+
+  - Separacao de Cabos:
+
+    Se usar conduites na parede ou no teto, nunca passe cabos de audio junto
+
+    com fios de energia eletrica (110V/220V) no mesmo tubo, para evitar zumbido
+
+    de 60 Hz.
+
+
+
+  - Blindagem dentro de Conduites de PVC:
+
+    Use cabos de rede Cat6A S/FTP (blindagem individual por par + malha geral)
+
+    ou cabos de audio com dupla blindagem (fita de aluminio + malha de cobre).
+
+
+
+  - Aterramento da Malha:
+
+    Ligue a malha de blindagem ao terra/chassi em APENAS UMA ponta do cabo
+
+    (lado do computador/mesa) para evitar loop de terra.
+
+
+
+  - Filtros de Ferrite:
+
+    Encaixe nucleos de ferrite nas pontas dos cabos USB e de audio proximos a
+
+    fontes chaveadas (TV, notebook, hub USB).
+
+
+
+--------------------------------------------------------------------------------
+
+5. ESTRUTURA DE PASTAS NO REPOSITORIO (meca-genial-core)
+
+--------------------------------------------------------------------------------
+
+meca-genial-core/
+
+  └── audio-espacial-7-2/
+
+        ├── README.md
+
+        ├── config_estudio.jsonc
+
+        ├── linux/
+
+        │     └── roteador_7_2_pipewire.py
+
+        └── windows/
+
+              └── roteador_7_2_windows.py
+
+
+
+--------------------------------------------------------------------------------
+
+6. PASSO A PASSO DE INSTALACAO E USO
+
+--------------------------------------------------------------------------------
+
+
+
+[ETAPA 1] PREPARAR O CELULAR COMO MICROFONE SEM FIO
+
+  1. Instale no smartphone um aplicativo transmissor VBAN (ex: VBAN Talkie).
+
+  2. Configure o IP de destino apontando para o IP local do seu computador na
+
+     rede Wi-Fi (porta padrao: 6980).
+
+
+
+[ETAPA 2] CONFIGURAR O ARQUIVO "config_estudio.jsonc"
+
+  1. Abra o arquivo "config_estudio.jsonc" em qualquer editor de texto.
+
+  2. Preencha os dados conforme seu sistema operacional:
+
+     - No Linux (Ubuntu):
+
+       Abra o terminal, digite: pactl list short sources
+
+       Copie os IDs exatos dos microfones para "id_dispositivo_linux".
+
+     - No Windows:
+
+       Confira o nome exato de cada fonte no mixer do OBS Studio e preencha
+
+       "nome_fonte_obs", alem da senha do OBS WebSocket.
+
+  3. Ajuste a latencia ("latencia_ms"):
+
+     - Deixe o celular em 0 ms (referencia de tempo).
+
+     - Deixe headset e webcams entre 35 ms e 45 ms.
+
+
+
+[ETAPA 3] RODAR O SISTEMA NO LINUX (UBUNTU / PIPEWIRE)
+
+  1. Abra o terminal na pasta: audio-espacial-7-2/linux/
+
+  2. Execute o comando:
+
+     python3 roteador_7_2_pipewire.py
+
+  3. Abra o OBS Studio > Configuracoes > Audio:
+
+     - Mude "Canais" para: 7.1
+
+     - Selecione o dispositivo: Monitor of Mesa_Espacial_7_2_OBS
+
+
+
+[ETAPA 4] RODAR O SISTEMA NO WINDOWS (OBS WEBSOCKET)
+
+  1. Instale a biblioteca de comunicacao no terminal (CMD ou PowerShell):
+
+     pip install obsws-python
+
+  2. Abra o OBS Studio e ative o servidor WebSocket em:
+
+     Menu Ferramentas > Configuracoes do Servidor WebSocket
+
+  3. Na pasta audio-espacial-7-2/windows/, execute o comando:
+
+     python roteador_7_2_windows.py
+
+
+
+--------------------------------------------------------------------------------
+
+7. RESOLUCAO RAPIDA DE PROBLEMAS (TROUBLESHOOTING)
+
+--------------------------------------------------------------------------------
+
+  [PROBLEMA] Eco metalico na voz ou som duplicado.
+
+  [SOLUCAO]  Aumente em 5 ou 10 ms o valor de "latencia_ms" do headset no
+
+             arquivo config_estudio.jsonc e rode o script novamente.
+
+
+
+  [PROBLEMA] Chiado grave continuo de fundo (60 Hz).
+
+  [SOLUCAO]  Afaste cabos de audio/USB das fontes de energia da TV e do PC,
+
+             isole qualquer malha metalica exposta e coloque ferrite nas pontas.
+
+
+
+  [PROBLEMA] Imagem da camera 360 aparece deitada ou de ponta-cabeca no OBS.
+
+  [SOLUCAO]  Clique com o botao direito na fonte da camera no OBS Studio >
+
+             Transformar > Girar 90 graus ate alinhar o horizonte da sala.
+
+
+
+  [PROBLEMA] Script no Windows nao conecta ao OBS Studio.
+
+  [SOLUCAO]  Verifique se o OBS ja esta aberto antes de rodar o script e se
+
+             a porta (4455) e a senha no config_estudio.jsonc estao identicas
+
+             as configuradas no OBS WebSocket.
+
+
+
+================================================================================
+
+FIM DO DOCUMENTO - PROJETO MECA GENIAL
+
+================================================================================
+
+
+
+
